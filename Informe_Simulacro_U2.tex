@@ -1,0 +1,188 @@
+\documentclass[11pt,a4paper,onecolumn]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-tabla]{babel}
+\usepackage{lmodern}
+\usepackage[a4paper,margin=2.55cm]{geometry}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{listings}
+
+\definecolor{azulportada}{RGB}{82,135,174}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.43em}
+\raggedbottom
+\lstset{
+  language=C++,
+  basicstyle=\ttfamily\footnotesize\setlength{\baselineskip}{10pt},
+  columns=fullflexible,
+  keepspaces=true,
+  showstringspaces=false,
+  breaklines=true,
+  numbers=left,
+  numberstyle=\tiny\color{gray},
+  numbersep=7pt,
+  xleftmargin=1.25em,
+  tabsize=2,
+  literate={á}{{\'a}}1 {é}{{\'e}}1 {í}{{\'i}}1 {ó}{{\'o}}1 {ú}{{\'u}}1
+           {Á}{{\'A}}1 {É}{{\'E}}1 {Í}{{\'I}}1 {Ó}{{\'O}}1 {Ú}{{\'U}}1
+           {ñ}{{\~n}}1 {Ñ}{{\~N}}1 {ü}{{\"u}}1 {¿}{{\textquestiondown}}1
+}
+
+\newcommand{\capturas}[4]{%
+  \begin{minipage}[t]{0.445\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{#1}\par
+    \small #3
+  \end{minipage}\hspace{0.045\linewidth}%
+  \begin{minipage}[t]{0.445\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{#2}\par
+    \small #4
+  \end{minipage}%
+}
+
+\begin{document}
+\begin{titlepage}
+\centering
+\vspace*{1.7cm}
+{\Large\bfseries Universidad Politécnica Salesiana\par}
+\vspace{0.35cm}
+{\large Carrera de Ingeniería en Ciencias de la Computación\par}
+\vspace{2.5cm}
+{\large Visión por Computador\par}
+\vspace{0.65cm}
+{\huge\bfseries Separación y realce de\\[0.2em] imágenes intercaladas\par}
+\vspace{0.55cm}
+{\large Simulacro de evaluación práctica de la Unidad 2\par}
+\vspace{2cm}
+
+\begin{tabular}{@{}ll@{}}
+\textbf{Estudiante} & Daniel Santiago Barros Pallango \\
+\textbf{Docente} & Dr. Vladimir Robles Bykbaev \\
+\textbf{Fecha} & 30 de noviembre de 2026
+\end{tabular}
+
+\vfill
+{\color{azulportada}\rule{\textwidth}{1.4pt}}\par
+\end{titlepage}
+
+\section{Objetivo}
+
+Detectar el patrón de intercalado de cada PNG mediante una medición por píxel, reconstruir las dos imágenes ocultas y realzar la palabra y el número con operaciones de las Unidades 1 y 2. El mismo programa en C++ con OpenCV procesa los tres archivos mediante un selector de consola.
+
+\section{Método}
+
+\subsection{Detección del patrón}
+
+Sea $I(i,j)$ un píxel de la imagen original, con fila $i$ y columna $j$ numeradas desde cero. La medida $D(i,j)$ se obtiene de sus tres componentes de color.
+\[
+ D(i,j)=\max\{B(i,j),G(i,j),R(i,j)\}
+       -\min\{B(i,j),G(i,j),R(i,j)\}.
+\]
+Un píxel acromático tiene $D=0$. Para cada hipótesis se asigna cada píxel a uno de dos grupos. Se usa $p_C=j\bmod 2$ para columnas, $p_F=i\bmod 2$ para filas y $p_T=(i+j)\bmod 2$ para tablero. Durante el recorrido se acumula $D$ y se cuenta el número de píxeles de cada grupo. Para cada hipótesis $h$ y grupo $k\in\{0,1\}$ se obtiene
+\[
+ \mu_{h,k}=\frac{\sum_{p_h(i,j)=k}D(i,j)}{n_{h,k}},
+ \qquad
+ \Delta_h=\left|\mu_{h,0}-\mu_{h,1}\right|.
+\]
+Se selecciona el patrón con la mayor $\Delta_h$. En los tres archivos se obtuvo un máximo único y el grupo 0 del patrón seleccionado presentó $\mu_{h,0}=0$.
+
+\subsection{Separación y realce}
+
+En un segundo recorrido, los píxeles se copian según la paridad del patrón elegido. Para filas, la posición de destino es $(\lfloor i/2\rfloor,j)$ y se reduce el alto a la mitad. Para columnas y tablero, es $(i,\lfloor j/2\rfloor)$ y se reduce el ancho a la mitad. Del grupo 0 se copia un canal para formar la palabra, pues sus tres componentes coinciden. Del grupo 1 se conservan los tres canales y se extrae el rojo, que mostró el mayor contraste visual entre los dígitos y el fondo.
+
+Tanto la palabra como el canal rojo se suavizan con la mediana de los nueve valores de una ventana $3\times3$ para reducir el ruido impulsivo. Luego se ecualiza el histograma para aumentar el contraste. Si $C(r)$ es el histograma acumulado hasta la intensidad $r$, $C_{\min}$ es su primer valor positivo y $N$ es la cantidad de píxeles, el mapeo para una imagen no constante es
+\[
+ r\longmapsto \operatorname{redondear}\!\left(
+ 255\,\frac{C(r)-C_{\min}}{N-C_{\min}}\right).
+\]
+La lectura y el recorrido siguen el Ejemplo 2 de la Unidad 1. La ecualización y la mediana se basan en los Ejemplos 4 y 9 de la Unidad 2. Para reproducir la práctica, se ejecuta \texttt{make run} en la carpeta del repaso y se ingresa 1, 2 o 3.
+
+\clearpage
+\section{Resultados visuales}
+
+Las capturas corresponden al resultado realzado de la palabra y del canal rojo en cada práctica.
+
+\begin{figure}[!htbp]
+  \centering
+  \capturas
+    {practica/resultados practica1/Imagen Pares Realzada_screenshot_29.11.2026.png}
+    {practica/resultados practica1/Imagen Rojo Realzada_screenshot_29.11.2026.png}
+    {Palabra \textbf{PIXEL}}
+    {Número \textbf{4817}}
+  \caption{Práctica 1. Separación por columnas alternas.}
+\end{figure}
+
+\begin{figure}[!htbp]
+  \centering
+  \capturas
+    {practica/resultados practica2/Imagen Pares Realzada_screenshot_29.11.2026.png}
+    {practica/resultados practica2/Imagen Rojo Realzada_screenshot_29.11.2026.png}
+    {Palabra \textbf{CANNY}}
+    {Número \textbf{2093}}
+  \caption{Práctica 2. Separación por filas alternas.}
+\end{figure}
+
+\begin{figure}[!htbp]
+  \centering
+  \capturas
+    {practica/resultados practica3/Imagen Pares Realzada Tablero_screenshot_30.11.2026.png}
+    {practica/resultados practica3/Imagen Rojo Realzada_screenshot_30.11.2026.png}
+    {Palabra \textbf{SOBEL}}
+    {Número \textbf{7365}}
+  \caption{Práctica 3. Separación mediante el patrón de tablero.}
+\end{figure}
+
+\clearpage
+\section{Bitácora de hipótesis}
+
+Las tres hipótesis se evaluaron sobre los tres PNG. En cada hipótesis, cada grupo contenía $57\,600$ píxeles. La tabla registra los promedios de $D$ obtenidos y su diferencia absoluta.
+
+\begin{center}
+\small
+\setlength{\tabcolsep}{11pt}
+\begin{tabular}{llrrr}
+\toprule
+\textbf{Práctica} & \textbf{Hipótesis} & \textbf{Grupo par} & \textbf{Grupo impar} & \textbf{$\Delta_h$} \\
+\midrule
+1 & Columnas & 0 & 52,2495 & \textbf{52,2495} \\
+  & Filas    & 26,1588 & 26,0907 & 0,0681 \\
+  & Tablero  & 26,0907 & 26,1588 & 0,0681 \\
+\addlinespace
+2 & Columnas & 26,1875 & 26,2891 & 0,1016 \\
+  & Filas    & 0 & 52,4766 & \textbf{52,4766} \\
+  & Tablero  & 26,2891 & 26,1875 & 0,1016 \\
+\addlinespace
+3 & Columnas & 26,1190 & 26,2203 & 0,1013 \\
+  & Filas    & 26,2203 & 26,1190 & 0,1013 \\
+  & Tablero  & 0 & 52,3393 & \textbf{52,3393} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Práctica 1.} Se aceptó la alternancia por columnas. La alternancia por filas y el tablero se descartaron porque ambos dieron diferencias de apenas $0{,}0681$.
+
+\textbf{Práctica 2.} Se aceptó la alternancia por filas. Al probar la separación por columnas aparecieron rayas horizontales. La diferencia de $0{,}1016$ entre los grupos de columnas y la desaparición de las rayas al separar por filas respaldaron el descarte de esa primera hipótesis.
+
+\textbf{Práctica 3.} Las diferencias de $0{,}1013$ por filas y por columnas motivaron la prueba de tablero. Con la paridad de $i+j$ se obtuvo una diferencia de $52{,}3393$ y se recuperaron ambos contenidos.
+
+\section{Conclusión}
+
+La diferencia entre los canales de color permitió identificar el intercalado de los tres archivos y alimentar el mismo bloque de realce. La mediana redujo los puntos aislados y la ecualización mejoró la lectura de las palabras y los dígitos. En las imágenes de las palabras quedaron puntos oscuros y pequeñas variaciones en el fondo, con las letras todavía legibles.
+
+\section{Declaración de uso de inteligencia artificial}
+
+Implementé todo el código en C++ paso a paso con la ayuda de ChatGPT. En cada etapa escribí y probé mi implementación, cometí errores y apliqué las sugerencias recibidas para corregirlos. Retomé varias dudas hasta comprender qué operación realizaba cada bloque y por qué. En particular, consulté cómo calcular e interpretar $D$, cómo organizar los bucles y los condicionales para recorrer y separar los píxeles, cómo determinar las dimensiones y los canales de las matrices \texttt{Mat}, y cómo automatizar la detección del patrón y la separación con un mismo programa para los tres archivos.
+
+Ejecuté las pruebas y generé las capturas de los resultados. ChatGPT también me ayudó a comprobar los valores de $D$ y a redactar este informe.
+
+\clearpage
+\appendix
+\section{Código fuente en C++}
+
+\lstinputlisting{Principal.cpp}
+
+\end{document}
