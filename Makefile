@@ -21,7 +21,7 @@ CXXFLAGS := -std=c++17 -Wall -Wextra -Wno-unused-parameter -g
 TARGET := vision.exe
 SOURCES := Principal.cpp
 
-.PHONY: all run clean
+.PHONY: all run prueba clean
 
 all: $(TARGET)
 
@@ -30,6 +30,9 @@ $(TARGET): $(SOURCES) Makefile
 
 run: $(TARGET)
 	$(WIN_ENV) $(CALL) "./$(TARGET)" $(EXIT_CODE)
+
+prueba:
+	$(MAKE) run SOURCES=Prueba.cpp TARGET=vision_prueba.exe
 
 clean:
 ifeq ($(OS),Windows_NT)

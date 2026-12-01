@@ -93,7 +93,6 @@ int main()
 
   for (int p = 1; p < 3; p++)
   {
-
     if (diferencias[p] > diferencias[ganador])
     {
 
@@ -133,7 +132,6 @@ int main()
 
       if (ganador == 1)
       {
-
         grupo = i % 2; // 0 para pares, 1 para impares
         filaDestino = i / 2;
         columnaDestino = j;
@@ -142,12 +140,10 @@ int main()
       }
       else if (ganador == 2)
       {
-
         grupo = (i + j) % 2;
 
         patron = "Tablero";
       }
-
       if (grupo == 0)
       {
 
@@ -155,7 +151,6 @@ int main()
       }
       else
       {
-
         numero.at<uchar>(filaDestino, columnaDestino) = pixel[2];
       }
     }
@@ -183,6 +178,6 @@ int main()
   imshow("Numero Binario", numeroBinario);
 
   waitKey(0);
-
+  //A gris 0,114B + 0,587G + 0,299R
   return 0;
-}
+} 

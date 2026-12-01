@@ -1,4 +1,6 @@
 #include <iostream>
+#include <string>
+
 #include <opencv2/core/core.hpp>
 #include <opencv2/highgui/highgui.hpp>
 #include <opencv2/imgproc/imgproc.hpp>
@@ -8,262 +10,179 @@ using namespace std;
 using namespace cv;
 
 int main(){
+    Mat imagen1, imagen2, imagen3, imagen, numero, palabraEc, numeroEc;
+    Mat imagenes[3], capas[2], canales[3];
+    Mat actual, anterior, resta, gris, media;
+    Mat lienzo, frame, tmp, grisF;
 
-    Mat imagen1 = imread("practica_1.png");
-    Mat imagen2 = imread("practica_2.png");
-    Mat imagen3 = imread("practica_3.png");
+    imagen1 = imread("imagenes/practica_1.png");
+    imagen2 = imread("imagenes/practica_2.png");
+    imagen3 = imread("imagenes/practica_3.png");
 
-    if(imagen1.empty() || imagen2.empty() || imagen3.empty()){
-        cout<<"Error al cargar las imagenes"<<endl;
-        return -1;
-    }
+    imagenes[0] = imagen1;
+    imagenes[1] = imagen2;
+    imagenes[2] = imagen3;
+    string nombres[3] = {"practica_1.png", "practica_2.png", "practica_3.png"};
+    string patrones[3] = {"filas", "columnas", "damero"};
+    string canalesBGR[3] = {"B", "G", "R"};
+    int pasoFila[3] = {0, 1, 1};
+    int pasoColumna[3] = {1, 0, 1};
+    int vecinoFila[4] = {-1, 1, 0, 0};
+    int vecinoColumna[4] = {0, 0, -1, 1};
+    bool procesada = false;
+    const int ancho = 340, alto = 180;
+    lienzo = Mat::zeros(Size(3*ancho, 3*alto), CV_8UC3);
 
-    Mat imagenes[3] = {imagen1, imagen2, imagen3};
+    for(int archivo=0; archivo<3; archivo++){
+        imagen = imagenes[archivo];
+        string titulo = nombres[archivo];
+        if(imagen.empty() || imagen.rows<2 || imagen.cols<2){
+            cerr << "No se pudo leer imagenes/" << titulo << endl;
+            continue;
+        }
+        procesada = true;
 
-    const char *patrones[3] = {"Columnas", "Filas", "Tablero"};
+        cout << titulo << endl;
+        // Si dos pixeles cercanos son de la misma capa, suelen parecerse.
+        // Usamos la resta del Ejemplo 5 en derecha, abajo y diagonal. Gana el promedio mas bajo.
+        int mejor = 0;
+        double menor = 0;
+        for(int p=0; p<3; p++){
+            int filas = imagen.rows-pasoFila[p];
+            int columnas = imagen.cols-pasoColumna[p];
+            actual = imagen(Rect(0,0,columnas,filas));
+            anterior = imagen(Rect(pasoColumna[p],pasoFila[p],columnas,filas));
+            absdiff(actual, anterior, resta);
 
-    const char *ventanasPalabra[3] = {
-        "Palabra 1", "Palabra 2", "Palabra 3"
-    };
+            double sumaDiferencias = 0;
+            for(int i=0;i<resta.rows;i++){
+                for(int j=0;j<resta.cols;j++){
+                    Vec3b pixelColor = resta.at<Vec3b>(i,j);
+                    sumaDiferencias += pixelColor[0]+pixelColor[1]+pixelColor[2];
+                }
+            }
+            double puntaje = sumaDiferencias/(3.0*filas*columnas);
+            cout << patrones[p] << ": " << puntaje << endl;
+            if(p==0 || puntaje<menor){
+                menor = puntaje;
+                mejor = p;
+            }
+        }
+        cout << "Patron elegido: " << patrones[mejor] << endl;
 
-    const char *ventanasNumero[3] = {
-        "Numero 1", "Numero 2", "Numero 3"
-    };
+        // Cada patron divide los pixeles en pares e impares:
+        // filas (i % 2), columnas (j % 2) o damero ((i + j) % 2).
+        capas[0] = Mat::zeros(Size(imagen.cols, imagen.rows), CV_8UC3);
+        capas[1] = Mat::zeros(Size(imagen.cols, imagen.rows), CV_8UC3);
+        for(int i=0; i<imagen.rows; i++){
+            for(int j=0; j<imagen.cols; j++){
+                int capa = i%2;
+                if(mejor==1) capa = j%2;
+                if(mejor==2) capa = (i+j)%2;
 
-    // Recorrer las tres imagenes
-    for(int n=0;n<3;n++){
+                Vec3b pixelColor = imagen.at<Vec3b>(i,j);
+                capas[capa].at<Vec3b>(i,j) = pixelColor;
 
-        Mat imagen = imagenes[n];
+                // El pixel original va en su capa. Para la otra usamos
+                // vecinos de arriba y abajo, izquierda y derecha, o los cuatro.
+                int azul = 0, verde = 0, rojo = 0, vecinos = 0;
+                for(int v=0; v<4; v++){
+                    if(mejor==0 && v>=2) continue;
+                    if(mejor==1 && v<2) continue;
+                    int y = i+vecinoFila[v], x = j+vecinoColumna[v];
+                    if(y<0 || y>=imagen.rows || x<0 || x>=imagen.cols) continue;
 
-        cout<<"\nImagen "<<n+1<<endl;
+                    Vec3b vecino = imagen.at<Vec3b>(y,x);
+                    azul += vecino[0];
+                    verde += vecino[1];
+                    rojo += vecino[2];
+                    vecinos++;
+                }
 
-        if(imagen.rows%2!=0 || imagen.cols%2!=0){
-            cout<<"Dimensiones impares"<<endl;
-            return -1;
+                capas[1-capa].at<Vec3b>(i,j) = Vec3b(azul/vecinos, verde/vecinos, rojo/vecinos);
+            }
         }
 
-        Mat palabra, imgRuidoSal;
-
-        int mayor = -1;
-        int patron = 0;
-
-        // Probar los tres patrones
-        for(int p=0;p<3;p++){
-
-            Mat pares, impares;
-
-            if(p==1){
-                pares = Mat::zeros(
-                    Size(imagen.cols,imagen.rows/2), CV_8UC3);
-
-                impares = Mat::zeros(
-                    Size(imagen.cols,imagen.rows/2), CV_8UC3);
-            }
-            else{
-                pares = Mat::zeros(
-                    Size(imagen.cols/2,imagen.rows), CV_8UC3);
-
-                impares = Mat::zeros(
-                    Size(imagen.cols/2,imagen.rows), CV_8UC3);
-            }
-
-            int ruidoPares = 0;
-            int ruidoImpares = 0;
-
-            Vec3b pixelColor;
-
-            // Recorrido de pixeles - Ejemplo 2
-            for(int i=0;i<imagen.rows;i++){
-                for(int j=0;j<imagen.cols;j++){
-
-                    pixelColor = imagen.at<Vec3b>(i,j);
-
-                    int grupo = j%2;
-                    int fila = i;
-                    int columna = j/2;
-
-                    // Patron de filas
-                    if(p==1){
-                        grupo = i%2;
-                        fila = i/2;
-                        columna = j;
-                    }
-
-                    // Patron de tablero
-                    if(p==2){
-                        grupo = (i+j)%2;
-                    }
-
-                    // Separar pixeles y contar ruido
-                    if(grupo==0){
-
-                        pares.at<Vec3b>(fila,columna) = pixelColor;
-
-                        if(pixelColor[0]==255 ||
-                           pixelColor[1]==255 ||
-                           pixelColor[2]==255){
-
-                            ruidoPares++;
-                        }
-                    }
-                    else{
-
-                        impares.at<Vec3b>(fila,columna) = pixelColor;
-
-                        if(pixelColor[0]==255 ||
-                           pixelColor[1]==255 ||
-                           pixelColor[2]==255){
-
-                            ruidoImpares++;
-                        }
+        // La mediana limpia el ruido en B, G y R. Para buscar el numero,
+        // medimos cuanto varia cada canal frente al promedio de los otros dos.
+        int capaNumero = 0, canalNumero = 0;
+        double mayor = -1;
+        double cantidadPixeles = double(imagen.rows)*imagen.cols;
+        for(int k=0; k<2; k++){
+            for(int c=0;c<3;c++){
+                gris = Mat::zeros(Size(imagen.cols, imagen.rows), CV_8UC1);
+                Vec3b pixelColor;
+                for(int i=0;i<gris.rows;i++){
+                    for(int j=0;j<gris.cols;j++){
+                        pixelColor = capas[k].at<Vec3b>(i,j);
+                        gris.at<uchar>(i,j) = pixelColor[c];
                     }
                 }
+                medianBlur(gris, media, 5);
+                canales[c] = media.clone();
             }
 
-            // Evidencia numerica
-            int diferencia = ruidoPares-ruidoImpares;
-
-            if(diferencia<0){
-                diferencia = -diferencia;
-            }
-
-            cout<<patrones[p]<<endl;
-            cout<<"Ruido pares: "<<ruidoPares<<endl;
-            cout<<"Ruido impares: "<<ruidoImpares<<endl;
-            cout<<"Diferencia: "<<diferencia<<endl;
-
-            // Evidencia visual de las hipotesis
-            if(n==0 && p==0){
-                imshow("Columnas Pares",pares);
-                imshow("Columnas Impares",impares);
-            }
-
-            if(n==0 && p==1){
-                imshow("Filas Pares",pares);
-                imshow("Filas Impares",impares);
-            }
-
-            // Seleccionar el patron correcto
-            if(diferencia>mayor){
-
-                mayor = diferencia;
-                patron = p;
-
-                if(ruidoPares<ruidoImpares){
-                    palabra = pares;
-                    imgRuidoSal = impares;
+            for(int c=0;c<3;c++){
+                double suma = 0, sumaCuadrados = 0;
+                int otro1 = (c+1)%3, otro2 = (c+2)%3;
+                for(int i=0; i<imagen.rows; i++){
+                    for(int j=0; j<imagen.cols; j++){
+                        double diferencia = canales[c].at<uchar>(i,j) -
+                            (canales[otro1].at<uchar>(i,j)+canales[otro2].at<uchar>(i,j))/2.0;
+                        suma += diferencia;
+                        sumaCuadrados += diferencia*diferencia;
+                    }
                 }
-                else{
-                    palabra = impares;
-                    imgRuidoSal = pares;
+                double promedioDiferencias = suma/cantidadPixeles;
+                double varianza = sumaCuadrados/cantidadPixeles-promedioDiferencias*promedioDiferencias;
+                cout << "capa " << k << ", canal " << canalesBGR[c] << ": " << varianza << endl;
+                if(varianza>mayor){
+                    mayor = varianza;
+                    capaNumero = k;
+                    canalNumero = c;
+                    numero = canales[c];
                 }
             }
         }
 
-        cout<<"Patron detectado: "<<patrones[patron]<<endl;
+        // El numero sale del canal que mas varia; la palabra queda en la otra capa.
+        cout << "numero: capa " << capaNumero << ", canal " << canalesBGR[canalNumero] << endl;
+        cout << "palabra: capa " << 1-capaNumero << endl;
 
-
-        // PROCESAMIENTO DE LA PALABRA
-
-        Mat gris, imgGauss;
-
-        // Ejemplo 2 - Unidad 1
-        cvtColor(palabra,gris,COLOR_BGR2GRAY);
-
-        // Ejemplo 6 - Unidad 2
-        GaussianBlur(gris,imgGauss,Size(5,5),1.73,1.73);
-
-        // Mejorar contraste mediante recorrido
-        for(int i=0;i<imgGauss.rows;i++){
-            for(int j=0;j<imgGauss.cols;j++){
-
-                if(imgGauss.at<uchar>(i,j)>119){
-                    imgGauss.at<uchar>(i,j)=255;
-                }
-                else{
-                    imgGauss.at<uchar>(i,j)=0;
-                }
-            }
-        }
-
-
-        // PROCESAMIENTO DEL NUMERO
-
-        Mat imgRuidoSuavizada;
-
-        // Ejemplo 9 - Unidad 2
-        medianBlur(imgRuidoSal,imgRuidoSuavizada,5);
-
+        frame = capas[1-capaNumero];
         Vec3b pixelColor;
-
-        int minimo[3]={255,255,255};
-        int maximo[3]={0,0,0};
-
-        // Buscar intensidades maximas y minimas
-        for(int i=0;i<imgRuidoSuavizada.rows;i++){
-            for(int j=0;j<imgRuidoSuavizada.cols;j++){
-
-                pixelColor = imgRuidoSuavizada.at<Vec3b>(i,j);
-
-                for(int c=0;c<3;c++){
-
-                    if(pixelColor[c]<minimo[c]){
-                        minimo[c]=pixelColor[c];
-                    }
-
-                    if(pixelColor[c]>maximo[c]){
-                        maximo[c]=pixelColor[c];
-                    }
-                }
+        grisF = Mat::zeros(Size(frame.cols, frame.rows), CV_8UC1);
+        for(int i=0;i<frame.rows;i++){
+            for(int j=0;j<frame.cols;j++){
+                pixelColor = frame.at<Vec3b>(i,j);
+                grisF.at<uchar>(i,j) = 0.114*pixelColor[0]+0.587*pixelColor[1]+pixelColor[2]*0.299;
             }
         }
+        equalizeHist(grisF, palabraEc);
+        equalizeHist(numero, numeroEc);
 
-        // Identificar el canal con mayor contraste
-        int canal=0;
-        int contrasteMayor=-1;
+        frame = imagen;
+        double escala = double(ancho-12)/frame.cols;
+        if(escala*frame.rows>alto-28) escala = double(alto-28)/frame.rows;
+        resize(frame, frame, Size(), escala, escala);
+        int x = (ancho-frame.cols)/2;
+        int y = archivo*alto+24;
+        frame.copyTo(lienzo(Rect(x,y,frame.cols,frame.rows)));
 
-        for(int c=0;c<3;c++){
+        cvtColor(palabraEc, tmp, COLOR_GRAY2BGR);
+        resize(tmp, tmp, Size(), escala, escala);
+        tmp.copyTo(lienzo(Rect(x+ancho,y,tmp.cols,tmp.rows)));
 
-            int contraste=maximo[c]-minimo[c];
+        cvtColor(numeroEc, tmp, COLOR_GRAY2BGR);
+        resize(tmp, tmp, Size(), escala, escala);
+        tmp.copyTo(lienzo(Rect(x+2*ancho,y,tmp.cols,tmp.rows)));
 
-            cout<<"Contraste canal "<<c<<": "<<contraste<<endl;
-
-            if(contraste>contrasteMayor){
-                contrasteMayor=contraste;
-                canal=c;
-            }
-        }
-
-        cout<<"Canal seleccionado: "<<canal<<endl;
-
-        Mat numero = Mat::zeros(
-            Size(imgRuidoSal.cols,imgRuidoSal.rows), CV_8UC1);
-
-        // Revelar el numero mediante recorrido
-        for(int i=0;i<imgRuidoSuavizada.rows;i++){
-            for(int j=0;j<imgRuidoSuavizada.cols;j++){
-
-                pixelColor=imgRuidoSuavizada.at<Vec3b>(i,j);
-
-                if(pixelColor[canal]>112){
-                    numero.at<uchar>(i,j)=0;
-                }
-                else{
-                    numero.at<uchar>(i,j)=255;
-                }
-            }
-        }
-
-        // Mostrar resultados
-        namedWindow(ventanasPalabra[n],WINDOW_FREERATIO);
-        namedWindow(ventanasNumero[n],WINDOW_FREERATIO);
-
-        imshow(ventanasPalabra[n],imgGauss);
-        imshow(ventanasNumero[n],numero);
     }
 
+    if(!procesada) return 1;
+    namedWindow("Original | Palabra | Numero", WINDOW_AUTOSIZE);
+    imshow("Original | Palabra | Numero", lienzo);
     waitKey(0);
     destroyAllWindows();
-
     return 0;
 }
